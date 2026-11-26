@@ -222,6 +222,8 @@ function App() {
           <div className="min-w-0 flex-1">
             <Heatmap
               semanas={semanas}
+              dataInicial={filtros.dataInicial}
+              dataFinal={filtros.dataFinal}
               onCellClick={dia => setSelectedData(dia.data)}
               viewMode={viewMode}
               semanaSelecionada={semanaSelecionada}

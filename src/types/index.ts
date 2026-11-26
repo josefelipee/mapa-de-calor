@@ -136,6 +136,8 @@ export interface ConteudoAgregado {
 export interface SemanaCalculated {
   ano: number;
   semana: number;
+  /** Segunda-feira (YYYY-MM-DD) que inicia a semana, mesmo sem nenhum registro. */
+  inicio: string;
   total: number;
   percentual: number;
   dias: Map<number, DiaCalculated>; // diaSemana -> dia

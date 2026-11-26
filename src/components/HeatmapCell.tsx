@@ -3,6 +3,7 @@ import type { DiaCalculated } from '../types';
 import { getFaixa, formatPercent } from '../config/heatmapConfig';
 import { Tooltip } from './Tooltip';
 import { agruparConteudosPorDia } from '../utils/calculations';
+import { formatDataBR } from '../utils/dateUtils';
 
 export interface DragCellHandlers {
   habilitado: boolean;
@@ -18,6 +19,8 @@ export interface DragCellHandlers {
 interface HeatmapCellProps {
   dia?: DiaCalculated;
   dataCelula?: string;
+  /** Célula da semana fora do período (Data Inicial/Final): não recebe interação. */
+  foraDoIntervalo?: boolean;
   onClick?: (dia: DiaCalculated) => void;
   detalhada?: boolean;
   drag?: DragCellHandlers;
@@ -32,7 +35,16 @@ function truncar(nome: string, max = MAX_CHARS): string {
   return nome.length > max ? `${nome.slice(0, max).trimEnd()}...` : nome;
 }
 
-export function HeatmapCell({ dia, dataCelula, onClick, detalhada = false, drag, podeCriar = false, onCriarVazio }: HeatmapCellProps) {
+export function HeatmapCell({
+  dia,
+  dataCelula,
+  foraDoIntervalo = false,
+  onClick,
+  detalhada = false,
+  drag,
+  podeCriar = false,
+  onCriarVazio,
+}: HeatmapCellProps) {
   const [hovered, setHovered] = useState(false);
   const [pos, setPos] = useState({ x: 0, y: 0 });
 
@@ -65,20 +77,29 @@ export function HeatmapCell({ dia, dataCelula, onClick, detalhada = false, drag,
     : 'cursor-pointer';
 
   if (!dia) {
+    if (foraDoIntervalo) {
+      return <div className="h-6 w-full rounded-[3px] bg-transparent" aria-hidden />;
+    }
     if (podeCriar && dataCelula && onCriarVazio) {
       return (
         <button
           type="button"
           onClick={() => onCriarVazio(dataCelula)}
           {...dropProps}
-          title="Nova alocação neste dia"
+          title={`Nova alocação em ${formatDataBR(dataCelula)}`}
           className={`group flex h-6 w-full items-center justify-center rounded-[3px] bg-gray-50 text-blue-500 transition hover:bg-blue-50 ${alvoClass}`}
         >
           <span className="text-[11px] font-bold leading-none opacity-0 transition group-hover:opacity-100">+</span>
         </button>
       );
     }
-    return <div className={`h-6 w-full rounded-[3px] bg-gray-50 ${alvoClass}`} {...dropProps} />;
+    return (
+      <div
+        className={`h-6 w-full rounded-[3px] bg-gray-50 ${alvoClass}`}
+        title={dataCelula ? formatDataBR(dataCelula) : undefined}
+        {...dropProps}
+      />
+    );
   }
 
   const faixa = getFaixa(dia.percentual);

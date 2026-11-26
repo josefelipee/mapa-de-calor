@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { DiaCalculated } from '../types';
-import { calcularMetricasSemanais } from './calculations';
+import { agruparPorSemana, calcularMetricasSemanais } from './calculations';
+import { getWeekNumber, getWeekday } from './weekNumber';
 
 function dia(data: string, percentual: number): DiaCalculated {
   const [ano, mes] = data.split('-').map(Number);
@@ -9,8 +10,8 @@ function dia(data: string, percentual: number): DiaCalculated {
     ano,
     mes,
     nomeMes: '',
-    semana: 0,
-    diaSemana: 0,
+    semana: getWeekNumber(data),
+    diaSemana: getWeekday(data),
     total: 0,
     percentual,
     registros: [],
@@ -76,5 +77,34 @@ describe('calcularMetricasSemanais', () => {
     expect(r.map(x => x.semana)).toEqual([31, 32]);
     expect(r[0].total).toBe(0);
     expect(r[1].total).toBe(0);
+  });
+});
+
+describe('agruparPorSemana', () => {
+  it('mantém semanas sem registros dentro do intervalo', () => {
+    const semanas = agruparPorSemana([dia('2027-07-26', 50)], '2027-07-26', '2027-08-08');
+    expect(semanas.map(s => s.semana)).toEqual([31, 32]);
+    expect(semanas[0].dias.size).toBe(1);
+    expect(semanas[0].inicio).toBe('2027-07-26');
+    expect(semanas[1].dias.size).toBe(0);
+    expect(semanas[1].inicio).toBe('2027-08-02');
+    expect(semanas[1].total).toBe(0);
+    expect(semanas[1].percentual).toBe(0);
+  });
+
+  it('preenche o ano inteiro mesmo com um único dia de dados', () => {
+    const semanas = agruparPorSemana([dia('2027-05-10', 80)], '2027-01-01', '2027-12-31');
+    expect(semanas).toHaveLength(53);
+    expect(semanas.filter(s => s.dias.size === 0)).toHaveLength(52);
+    const comDados = semanas.find(s => s.dias.size > 0);
+    expect(comDados?.dias.get(1)?.data).toBe('2027-05-10');
+  });
+
+  it('não duplica a semana na virada do ano', () => {
+    const semanas = agruparPorSemana([dia('2027-01-01', 10)], '2026-12-28', '2027-01-10');
+    // 28/12/2026 a 10/01/2027 cobre exatamente 2 semanas de calendário
+    expect(semanas).toHaveLength(2);
+    expect(semanas[0].inicio).toBe('2026-12-28');
+    expect(semanas[1].inicio).toBe('2027-01-04');
   });
 });

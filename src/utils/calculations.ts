@@ -1,5 +1,5 @@
 import type { Ocupacao, DiaCalculated, SemanaCalculated, ConteudoAgregado, SemanaMetricas } from '../types';
-import { getWeekNumber, getWeekday } from './weekNumber';
+import { getWeekNumber, getWeekday, getWeekStart } from './weekNumber';
 import { getAno, getMes, getNomeMes, parseData } from './dateUtils';
 import { CAPACIDADE } from '../config/heatmapConfig';
 
@@ -37,24 +37,58 @@ export function agruparPorDia(ocupacoes: Ocupacao[]): Map<string, DiaCalculated>
   return dias;
 }
 
-export function agruparPorSemana(dias: DiaCalculated[]): SemanaCalculated[] {
+/**
+ * Agrupa os dias em semanas. Quando `dataInicial`/`dataFinal` são informados,
+ * TODAS as semanas do intervalo aparecem — inclusive as que não têm registro —
+ * para que o mapa mantenha a grade completa (células vazias visíveis/arrastáveis).
+ */
+export function agruparPorSemana(
+  dias: DiaCalculated[],
+  dataInicial?: string,
+  dataFinal?: string
+): SemanaCalculated[] {
   const map = new Map<string, SemanaCalculated>();
+  const porInicio = new Map<string, string>(); // segunda-feira -> chave da semana
 
-  for (const dia of dias) {
-    const key = `${dia.ano}-${dia.semana}`;
+  const garantirSemana = (data: string): SemanaCalculated => {
+    const ano = getAno(data);
+    const numero = getWeekNumber(data);
+    const key = `${ano}-${numero}`;
     let semana = map.get(key);
     if (!semana) {
+      const inicio = formatISODataUTC(getWeekStart(parseData(data)));
       semana = {
-        ano: dia.ano,
-        semana: dia.semana,
+        ano,
+        semana: numero,
+        inicio,
         total: 0,
         percentual: 0,
         dias: new Map(),
       };
       map.set(key, semana);
+      porInicio.set(inicio, key);
     }
+    return semana;
+  };
+
+  for (const dia of dias) {
+    const semana = garantirSemana(dia.data);
     semana.dias.set(dia.diaSemana, dia);
     semana.total += dia.total;
+  }
+
+  if (dataInicial && dataFinal) {
+    const inicio = parseData(dataInicial);
+    const fim = parseData(dataFinal);
+    if (!Number.isNaN(inicio.getTime()) && !Number.isNaN(fim.getTime())) {
+      for (let t = inicio.getTime(); t <= fim.getTime(); t += 86400000) {
+        const data = formatISODataUTC(new Date(t));
+        const segunda = formatISODataUTC(getWeekStart(parseData(data)));
+        // Evita duplicar a mesma semana quando ela já foi criada (ex.: virada de ano).
+        if (porInicio.has(segunda)) continue;
+        garantirSemana(data);
+      }
+    }
   }
 
   for (const semana of map.values()) {
@@ -62,6 +96,7 @@ export function agruparPorSemana(dias: DiaCalculated[]): SemanaCalculated[] {
   }
 
   return Array.from(map.values()).sort((a, b) => {
+    if (a.inicio !== b.inicio) return a.inicio.localeCompare(b.inicio);
     if (a.ano !== b.ano) return a.ano - b.ano;
     return a.semana - b.semana;
   });

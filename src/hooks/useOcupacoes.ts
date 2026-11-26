@@ -146,7 +146,10 @@ export function useOcupacoes(filtros: Filtros, user: User | null) {
   ]);
 
   const dias = useMemo(() => agruparPorDia(dadosFiltrados), [dadosFiltrados]);
-  const semanas = useMemo(() => agruparPorSemana(Array.from(dias.values())), [dias]);
+  const semanas = useMemo(
+    () => agruparPorSemana(Array.from(dias.values()), filtros.dataInicial, filtros.dataFinal),
+    [dias, filtros.dataInicial, filtros.dataFinal]
+  );
   const metricasSemanais = useMemo(
     () => calcularMetricasSemanais(dias, filtros.dataInicial, filtros.dataFinal),
     [dias, filtros.dataInicial, filtros.dataFinal]

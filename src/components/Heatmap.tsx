@@ -2,11 +2,12 @@ import { useEffect } from 'react';
 import type { SemanaCalculated, DiaCalculated, ViewMode } from '../types';
 import { HeatmapCell, type DragCellHandlers } from './HeatmapCell';
 import { MESES_ABREV, MESES_EXTENSO } from '../config/heatmapConfig';
-import { getWeekStart } from '../utils/weekNumber';
-import { parseData, formatISO, addDias } from '../utils/dateUtils';
+import { parseData, addDias } from '../utils/dateUtils';
 
 interface HeatmapProps {
   semanas: SemanaCalculated[];
+  dataInicial: string;
+  dataFinal: string;
   onCellClick: (dia: DiaCalculated) => void;
   viewMode: ViewMode;
   semanaSelecionada: number | null;
@@ -25,27 +26,23 @@ interface GrupoMes {
   semanas: SemanaCalculated[];
 }
 
-function primeiroDia(semana: SemanaCalculated): DiaCalculated | undefined {
-  return Array.from(semana.dias.values()).sort((a, b) => a.diaSemana - b.diaSemana)[0];
+/** Data (YYYY-MM-DD) de uma célula da semana, inclusive em semanas sem registros. */
+function dataDaCelula(semana: SemanaCalculated, diaSemana: number): string {
+  return addDias(semana.inicio, diaSemana - 1);
 }
 
-/** Data (YYYY-MM-DD) de uma célula da semana, mesmo quando o dia não tem registro. */
-function dataDaCelula(semana: SemanaCalculated, diaSemana: number): string | undefined {
-  const primeiro = primeiroDia(semana);
-  if (!primeiro) return undefined;
-  const segunda = getWeekStart(parseData(primeiro.data));
-  return addDias(formatISO(segunda), diaSemana - 1);
-}
-
-function agruparPorMes(semanas: SemanaCalculated[]): GrupoMes[] {
+function agruparPorMes(semanas: SemanaCalculated[], dataInicial: string): GrupoMes[] {
   const map = new Map<string, GrupoMes>();
   for (const semana of semanas) {
-    const dia = primeiroDia(semana);
-    if (!dia) continue;
-    const key = `${dia.ano}-${String(dia.mes).padStart(2, '0')}`;
+    // Semana que começa antes do filtro é exibida no mês do primeiro dia dentro do período.
+    const referencia = semana.inicio < dataInicial ? dataInicial : semana.inicio;
+    const ref = parseData(referencia);
+    const ano = ref.getUTCFullYear();
+    const mes = ref.getUTCMonth() + 1;
+    const key = `${ano}-${String(mes).padStart(2, '0')}`;
     let grupo = map.get(key);
     if (!grupo) {
-      grupo = { key, ano: dia.ano, mes: dia.mes, label: MESES_ABREV[dia.mes - 1], semanas: [] };
+      grupo = { key, ano, mes, label: MESES_ABREV[mes - 1], semanas: [] };
       map.set(key, grupo);
     }
     grupo.semanas.push(semana);
@@ -53,7 +50,17 @@ function agruparPorMes(semanas: SemanaCalculated[]): GrupoMes[] {
   return Array.from(map.values()).sort((a, b) => a.key.localeCompare(b.key));
 }
 
-export function Heatmap({ semanas, onCellClick, viewMode, semanaSelecionada, drag, podeCriar, onCriarDia }: HeatmapProps) {
+export function Heatmap({
+  semanas,
+  dataInicial,
+  dataFinal,
+  onCellClick,
+  viewMode,
+  semanaSelecionada,
+  drag,
+  podeCriar,
+  onCriarDia,
+}: HeatmapProps) {
   useEffect(() => {
     if (semanaSelecionada == null) return;
     const el = document.getElementById(`semana-${semanaSelecionada}`);
@@ -68,7 +75,7 @@ export function Heatmap({ semanas, onCellClick, viewMode, semanaSelecionada, dra
     );
   }
 
-  const meses = agruparPorMes(semanas);
+  const meses = agruparPorMes(semanas, dataInicial);
   const semestre1 = meses.filter(m => m.mes <= 6);
   const semestre2 = meses.filter(m => m.mes >= 7);
   const detalhada = viewMode === 'detalhada';
@@ -77,6 +84,8 @@ export function Heatmap({ semanas, onCellClick, viewMode, semanaSelecionada, dra
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
       <BlocoSemestre
         meses={semestre1}
+        dataInicial={dataInicial}
+        dataFinal={dataFinal}
         detalhada={detalhada}
         semanaSelecionada={semanaSelecionada}
         onCellClick={onCellClick}
@@ -86,6 +95,8 @@ export function Heatmap({ semanas, onCellClick, viewMode, semanaSelecionada, dra
       />
       <BlocoSemestre
         meses={semestre2}
+        dataInicial={dataInicial}
+        dataFinal={dataFinal}
         detalhada={detalhada}
         semanaSelecionada={semanaSelecionada}
         onCellClick={onCellClick}
@@ -99,6 +110,8 @@ export function Heatmap({ semanas, onCellClick, viewMode, semanaSelecionada, dra
 
 function BlocoSemestre({
   meses,
+  dataInicial,
+  dataFinal,
   detalhada,
   semanaSelecionada,
   onCellClick,
@@ -107,6 +120,8 @@ function BlocoSemestre({
   onCriarDia,
 }: {
   meses: GrupoMes[];
+  dataInicial: string;
+  dataFinal: string;
   detalhada: boolean;
   semanaSelecionada: number | null;
   onCellClick: (dia: DiaCalculated) => void;
@@ -178,19 +193,24 @@ function BlocoSemestre({
                       >
                         {semana.semana}
                       </td>
-                      {[1, 2, 3, 4, 5, 6, 7].map(diaSemana => (
-                        <td key={diaSemana} className="border-b border-gray-50 px-[2px] py-0.5 align-top">
-                          <HeatmapCell
-                            dia={semana.dias.get(diaSemana)}
-                            dataCelula={dataDaCelula(semana, diaSemana)}
-                            onClick={onCellClick}
-                            detalhada={detalhada}
-                            drag={drag}
-                            podeCriar={podeCriar}
-                            onCriarVazio={onCriarDia}
-                          />
-                        </td>
-                      ))}
+                      {[1, 2, 3, 4, 5, 6, 7].map(diaSemana => {
+                        const dataCelula = dataDaCelula(semana, diaSemana);
+                        const foraDoIntervalo = dataCelula < dataInicial || dataCelula > dataFinal;
+                        return (
+                          <td key={diaSemana} className="border-b border-gray-50 px-[2px] py-0.5 align-top">
+                            <HeatmapCell
+                              dia={semana.dias.get(diaSemana)}
+                              dataCelula={dataCelula}
+                              foraDoIntervalo={foraDoIntervalo}
+                              onClick={onCellClick}
+                              detalhada={detalhada}
+                              drag={drag}
+                              podeCriar={podeCriar}
+                              onCriarVazio={onCriarDia}
+                            />
+                          </td>
+                        );
+                      })}
                     </tr>
                   );
                 })
