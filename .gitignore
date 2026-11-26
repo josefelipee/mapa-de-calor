@@ -27,6 +27,7 @@ Thumbs.db
 
 # Dados-fonte da planilha (não publicar)
 *.xlsx
+!Historico-Melhorias.xlsx
 
 # Local env
 .env
